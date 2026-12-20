@@ -1,0 +1,39 @@
+name: Daily KEV data
+on:
+  schedule:
+    - cron: '43 16 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: refresh-kev
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+      - name: Build and validate feeds
+        run: |
+          python3 -B scripts/refresh.py
+          python3 -B -m unittest discover -s tests
+          node --check app.js
+          node --test tests/*.test.js
+      - name: Commit new data and deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- data/kev.json; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- data/kev.json
+          git commit -m "Refresh validated CISA KEV, NVD CVSS and FIRST EPSS"
+          git push origin HEAD:main
+          gh workflow run pages.yml --ref main

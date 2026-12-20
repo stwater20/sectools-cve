@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#142e43">
+  <meta name="description" content="追蹤 CISA KEV 已遭利用漏洞，查看 CVSS、EPSS 與勒索軟體關聯。繁體中文分類，支援批次比對 CVE、追蹤廠商和匯出 CSV，無須登入。">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'">
+  <title>已遭利用漏洞情報｜CVE Radar · SecTools.tw</title>
+  <link rel="canonical" href="https://cve.sectools.tw/">
+  <link rel="icon" href="./brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./core.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+<a href="#catalog" class="skip">跳到漏洞清單</a>
+<header><div class="wrap bar">
+  <a class="brand" href="./" aria-label="SecTools CVE Radar 首頁"><img src="./brand.svg" alt="" width="40" height="40">SecTools <span>CVE Radar</span></a>
+  <nav aria-label="SecTools 服務">
+    <a href="./" aria-current="page">漏洞情報</a>
+    <a href="https://news.sectools.tw/">資安新聞</a>
+    <a href="https://intel.sectools.tw/">威脅情資</a>
+    <a href="https://logs.sectools.tw/">日誌分析</a>
+  </nav>
+  <button id="about" class="flat" type="button"><i data-icon="info"></i>資料說明</button>
+</div></header>
+<main class="wrap" id="main">
+  <section class="heading">
+    <div><h1>已遭利用漏洞情報 <small>CISA KEV</small></h1>
+      <div class="updated" id="updated" role="status">正在載入公開目錄…</div></div>
+    <div class="actions">
+      <button type="button" id="batch" class="primary" disabled><i data-icon="paste"></i>批次比對 CVE</button>
+      <button type="button" id="export" disabled><i data-icon="down"></i>匯出 CSV</button>
+    </div>
+  </section>
+  <noscript>請啟用 JavaScript 使用搜尋功能，或<a href="./data/kev.json">直接查看公開資料</a>。</noscript>
+  <div id="warn" role="status" hidden></div>
+  <div id="ready" hidden>
+    <section class="summary" aria-label="目錄總覽">
+      <div class="trend">
+        <div class="trendTop">
+          <div><button type="button" id="period" class="period" aria-label="只看趨勢期間新增的項目"><span id="periodName">近 30 天新增</span> <i data-icon="arrowUp"></i></button>
+          <div class="big"><span id="countPeriod">—</span><small>筆</small></div></div>
+          <div class="switch" aria-label="趨勢期間"><button data-days="30" aria-pressed="true">30 天</button><button data-days="90" aria-pressed="false">90 天</button></div>
+        </div>
+        <div class="chart" id="chart" role="group" aria-label="按日期查看新增漏洞"></div>
+        <div class="ends"><span id="firstDate"></span><span id="chartLabel">點選直條依日期篩選</span><span id="lastDate"></span></div>
+      </div>
+      <div id="totals" class="totals"></div>
+    </section>
+    <section id="catalog" aria-label="漏洞清單">
+      <div class="modes">
+        <div id="modes" class="modesInner">
+          <button data-mode="all" aria-pressed="true">全部漏洞 <span id="allCount"></span></button>
+          <button data-mode="watch" aria-pressed="false"><i data-icon="star"></i>我的追蹤 <span id="watchCount"></span></button>
+          <button data-mode="done" aria-pressed="false"><i data-icon="check"></i>已處理 <span id="doneCount"></span></button>
+        </div>
+        <button class="flat" id="manage"><i data-icon="tune"></i>追蹤設定</button>
+      </div>
+      <div class="toolbar">
+        <label class="search"><i data-icon="search"></i>
+          <input id="query" type="search" placeholder="搜尋 CVE、廠商、產品或弱點類型" aria-label="搜尋 CVE、廠商、產品或弱點類型" maxlength="300" autocomplete="off" spellcheck="false"><kbd>/</kbd>
+        </label>
+        <div class="filters">
+          <label><select id="vendor" aria-label="依廠商篩選"><option value="">所有廠商</option></select></label>
+          <label><select id="severity" aria-label="CVSS 嚴重度">
+            <option value="">全部嚴重度</option><option value="critical">嚴重 ≥ 9</option><option value="high">高 7–8.9</option>
+            <option value="medium">中 4–6.9</option><option value="low">低 / 無 &lt; 4</option><option value="none">尚無評分</option></select></label>
+          <label><select id="epss" aria-label="EPSS 機率下限">
+            <option value="">所有 EPSS</option><option value=".9">EPSS ≥ 90%</option><option value=".5">EPSS ≥ 50%</option>
+            <option value=".1">EPSS ≥ 10%</option><option value=".01">EPSS ≥ 1%</option></select></label>
+          <button id="ransom" aria-pressed="false"><i data-icon="lock"></i>勒索關聯</button>
+        </div>
+      </div>
+      <div class="barMeta"><div id="tags"></div><div class="sort">
+        <span id="result" aria-live="polite"></span>
+        <label><i data-icon="sort"></i><select id="order" aria-label="排序">
+          <option value="recent">最新收錄</option><option value="score">CVSS 由高到低</option><option value="prob">EPSS 由高到低</option>
+          <option value="oldest">最早收錄</option>
+        </select></label></div></div>
+      <div class="tableFrame">
+        <table>
+          <caption class="sr">符合篩選的已遭利用漏洞，點選編號查看詳情</caption>
+          <thead><tr><th><span class="sr">追蹤</span></th><th>漏洞編號 / 收錄日</th><th>廠商與產品</th><th>弱點類型</th>
+            <th id="scoreHead"><button data-sort="score">CVSS <i data-icon="sort"></i></button></th>
+            <th id="probHead"><button data-sort="prob">EPSS <i data-icon="sort"></i></button></th>
+            <th>勒索關聯</th><th><span class="sr">詳情</span></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty" hidden></div>
+        <div id="pages"></div>
+      </div>
+    </section>
+  </div>
+</main>
+<footer class="wrap">
+  <p>資料來源　<a href="https://github.com/cisagov/kev-data">CISA KEV</a>　·　<a href="https://nvd.nist.gov/">NVD</a>　·　<a href="https://www.first.org/epss/">FIRST EPSS</a></p>
+  <p>This product uses the NVD API but is not endorsed or certified by the NVD.</p>
+  <p>清單比對與追蹤在本機完成。未列入 KEV 的漏洞仍可能有風險。 <a href="https://sectools.tw/">SecTools.tw ↗</a></p>
+</footer>
+<dialog id="sheet" aria-labelledby="dialogTitle">
+  <div class="sheetHeader"><h2 id="dialogTitle"></h2><button class="icon" id="close" aria-label="關閉視窗"><i data-icon="close"></i></button></div>
+  <div id="content"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
