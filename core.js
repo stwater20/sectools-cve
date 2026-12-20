@@ -50,6 +50,10 @@ const Radar = (() => {
     for(const row of data) if(buckets.has(row.added)) buckets.set(row.added,buckets.get(row.added)+1);
     return [...buckets.entries()];
   }
+  function hashId(hash) {
+    if (typeof hash !== 'string' || !/^#CVE-\d{4}-\d{4,19}$/i.test(hash)) return null;
+    return hash.slice(1).toUpperCase();
+  }
   function extract(text) {
     return [...new Set((text.match(/\bCVE-\d{4}-\d{4,19}\b/gi)||[]).map(v=>v.toUpperCase()))];
   }
@@ -79,6 +83,6 @@ const Radar = (() => {
       i.ransom?'已知':'未知',i.due,isWatched(i,state)?'是':'否',state.done.has(i.id)?'是':'否']);
     return '\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
   }
-  return {enrich, severity, percent, shift, series, extract, select, isWatched, csv, csvCell};
+  return {enrich, severity, percent, shift, series, extract, hashId, select, isWatched, csv, csvCell};
 })();
 if(typeof module!=='undefined') module.exports=Radar;

@@ -54,3 +54,10 @@ test('CSV quotes delimiters, preserves Chinese and mitigates spreadsheet formula
   assert.equal(R.csvCell(null),'""');
   const csv=R.csv(rows,state);assert.ok(csv.startsWith('\uFEFF"CVE"'));assert.equal(csv.split('\r\n').length,rows.length+1);
 });
+test('deep links only accept complete ASCII CVE identifiers, including IDs outside KEV',()=>{
+  assert.equal(R.hashId('#cve-2021-44228'),'CVE-2021-44228');
+  assert.equal(R.hashId('#CVE-2026-100000001'),'CVE-2026-100000001');
+  for(const invalid of ['#CVE-2021-44228?x', '#CVE-2024-121', '#cve-2022-1234/attack', '#CVE-2022-1234%3Ctest%3E', '#CVE-2022-1234"><img>', '#CVE-2022-1234\n', '', null]){
+    assert.equal(R.hashId(invalid),null);
+  }
+});

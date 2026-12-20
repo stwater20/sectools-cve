@@ -126,7 +126,7 @@ function render(){
   $('empty').hidden=!!entries.length;
   $('empty').innerHTML=entries.length?'':f.mode==='watch'&&!state.stars.size&&!state.vendors.size?
     '<h3>建立你的追蹤清單</h3><p>點選漏洞旁的星號，或追蹤整個廠商。</p><button data-action="manage">選擇廠商</button>':
-    f.mode==='done'&&!state.done.size?'<h3>還沒有已處理項目</h3><p>在漏洞詳情中標記處理進度。</p><button data-reset>查看全部</button>':
+    f.mode==='done'&&!state.done.size?'<h3>還沒有已處理項目</h3><p>在漏洞詳情中標記處理進度。</p><button data-mode="all">查看全部</button>':
     '<h3>找不到符合條件的漏洞</h3><p>本目錄僅收錄 CISA KEV，沒有結果不代表產品安全。</p><button data-reset>清除篩選</button>';
   $('export').disabled=!entries.length;
   $('watchCount').textContent=num(all.filter(i=>Radar.isWatched(i,state)).length);
@@ -256,7 +256,7 @@ function exportCsv(){
 function onAction(action,btn){
   const i=byId?.get(openedId);
   switch(action){
-    case 'copy': navigator.clipboard?.writeText(location.href).then(()=>{btn.textContent='已複製';},()=>{btn.textContent='請複製網址列';}); break;
+    case 'copy': if(!navigator.clipboard){btn.textContent='請複製網址列';break;} navigator.clipboard.writeText(location.href).then(()=>{btn.textContent='已複製';},()=>{btn.textContent='請複製網址列';}); break;
     case 'fav': favorite(i.id);detail(i.id);break;
     case 'done': toggle(state.done,i.id);render();detail(i.id);break;
     case 'vendor': toggle(state.vendors,i.vendor);render();detail(i.id);break;
@@ -304,7 +304,7 @@ $('sheet').addEventListener('click',e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
 });
 function start(data){
-  if(!Array.isArray(data.items)||!data.items.length||!data.items.every(i=>/^CVE-\d{4}-\d{4,19}$/.test(i.id)&&[i.added,i.due].every(d=>/^\d{4}-\d\d-\d\d$/.test(d))))throw Error('Bad data');
+  if(![data.asOf,data.kevDate,data.epssDate].every(d=>/^\d{4}-\d\d-\d\d$/.test(d))||!Array.isArray(data.items)||!data.items.length||!data.items.every(i=>/^CVE-\d{4}-\d{4,19}$/.test(i.id)&&[i.added,i.due].every(d=>/^\d{4}-\d\d-\d\d$/.test(d))))throw Error('Bad data');
   all=data.items.map(Radar.enrich);
   meta=data;
   vendors=[...new Set(all.map(i=>i.vendor))].sort((a,b)=>a.localeCompare(b));
@@ -322,7 +322,24 @@ function start(data){
       e.preventDefault();$('query').focus();
     }
   });
-  function hash(){const id=location.hash.slice(1).toUpperCase();if(byId.has(id))detail(id);else if(openedId)close();}
+  function hash(){
+    const id=Radar.hashId(location.hash);
+    if(id&&byId.has(id)){detail(id);return;}
+    if(id){
+      openedId=id;
+      reset({query:id});
+      show(id,`
+        <h3>目前未列入 CISA KEV</h3>
+        <p>截至 ${meta.asOf}，本站的已遭利用漏洞目錄未收錄這個編號。這不代表漏洞不存在或沒有風險，新公開的資訊也可能尚未同步。</p>
+        <p>請查閱原始紀錄與供應商公告，核對版本、影響範圍及修補方式。</p>
+        <div class="links">
+          <a href="https://www.cve.org/CVERecord?id=${id}" target="_blank" rel="noopener noreferrer">CVE.org ↗</a>
+          <a href="https://nvd.nist.gov/vuln/detail/${id}" target="_blank" rel="noopener noreferrer">NVD ↗</a>
+        </div>`);
+      return;
+    }
+    if(openedId)close();
+  }
   window.addEventListener('hashchange',hash);hash();
 }
 fetch('./data/kev.json',{cache:'no-cache'}).then(res=>{if(!res.ok)throw Error('Request failed');return res.json();}).then(start).catch(err=>{
