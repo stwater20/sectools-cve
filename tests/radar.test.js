@@ -61,3 +61,19 @@ test('deep links only accept complete ASCII CVE identifiers, including IDs outsi
     assert.equal(R.hashId(invalid),null);
   }
 });
+
+test('priority respects completion, known ransomware, probability and missing data',()=>{
+  const list=[['A',false,1],['B',true,null],['C',true,.2],['D',true,.9]].map(([id,ransom,epss])=>({id,ransom,epss,added:'2025-01-01'}));
+  const result=R.select(list,{...empty,order:'priority'},{...state,done:new Set(['D'])});
+  assert.deepEqual(result.map(i=>i.id),['C','B','A','D']);
+});
+test('named filters reject batches and do not retain arbitrary fields',()=>{
+  const f={query:'test',mode:'watch',order:'priority',day:'',from:'',epss:'',vendor:'',severity:'',raw:'sensitive'};
+  assert.equal(R.viewConfig({...f,batch:new Set()}),null);
+  assert.equal(R.viewConfig(f).raw,undefined);
+  assert.equal(R.viewConfig(f).order,'priority');
+});
+test('two consecutive windows do not overlap',()=>{
+  const data=[1,2,3,4,4,5].map(n=>({added:'2026-01-0'+n}));
+  assert.deepEqual(R.comparePeriods(data,'2026-01-04',2),{current:3,previous:2,change:1});
+});

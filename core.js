@@ -68,7 +68,10 @@ const Radar = (() => {
       (!f.epss||(i.epss!=null && i.epss>=Number(f.epss))) && (!f.ransom||i.ransom) &&
       (!f.batch||f.batch.has(i.id)) && (!f.day||i.added===f.day) &&
       (!f.from||i.added>=f.from) && terms.every(term=>i.index.includes(term)));
-    const compare = {score:(a,b)=>(b.cvss??-1)-(a.cvss??-1),prob:(a,b)=>(b.epss??-1)-(a.epss??-1),
+    const priority=(a,b)=>Number(state.done.has(a.id))-Number(state.done.has(b.id))||
+      Number(!!b.ransom)-Number(!!a.ransom)||(b.epss??-1)-(a.epss??-1)||(b.cvss??-1)-(a.cvss??-1)||
+      b.added.localeCompare(a.added)||a.id.localeCompare(b.id);
+    const compare = {priority,score:(a,b)=>(b.cvss??-1)-(a.cvss??-1),prob:(a,b)=>(b.epss??-1)-(a.epss??-1),
       oldest:(a,b)=>a.added.localeCompare(b.added),recent:(a,b)=>b.added.localeCompare(a.added)};
     return out.sort(compare[f.order]||compare.recent);
   }
@@ -83,6 +86,24 @@ const Radar = (() => {
       i.ransom?'已知':'未知',i.due,isWatched(i,state)?'是':'否',state.done.has(i.id)?'是':'否']);
     return '\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
   }
-  return {enrich, severity, percent, shift, series, extract, hashId, select, isWatched, csv, csvCell};
+  // Never persist batch data or arbitrary keys from a previous storage version.
+  function viewConfig(f){
+    if(!f||f.batch||typeof f.query!=='string'||f.query.length>300)return null;
+    if(!['all','watch','done'].includes(f.mode)||!['recent','oldest','score','prob','priority'].includes(f.order))return null;
+    if(!['','critical','high','medium','low','none'].includes(f.severity)||!['','.9','.5','.1','.01'].includes(f.epss))return null;
+    if(typeof f.vendor!=='string'||![f.from,f.day].every(d=>d===''||/^\d{4}-\d\d-\d\d$/.test(d)))return null;
+    const {query,mode,vendor,order,ransom,severity,epss,from,day}=f;
+    return {query,mode,vendor,order,ransom:!!ransom,severity,epss,from,day};
+  }
+  function comparePeriods(data,end,days){
+    const first=shift(end,1-days),prior=shift(first,-days);
+    let current=0,previous=0;
+    for(const item of data){
+      if(item.added>=first&&item.added<=end)current++;
+      else if(item.added>=prior&&item.added<first)previous++;
+    }
+    return {current,previous,change:current-previous};
+  }
+  return {viewConfig,comparePeriods,enrich, severity, percent, shift, series, extract, hashId, select, isWatched, csv, csvCell};
 })();
 if(typeof module!=='undefined') module.exports=Radar;

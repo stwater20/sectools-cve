@@ -4,10 +4,10 @@ const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=value=>value.toLocaleString('en-US');
 const paths={
+  bookmark:'<path d="M6 3h12v18l-6-4-6 4z"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.2"/>',
   paste:'<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M8 12h8M8 16h5"/>',
   down:'<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>',
-  arrowUp:'<path d="M6 18 18 6M7 6h11v11"/>',
   search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
   sort:'<path d="M7 4v16m-4-4 4 4 4-4m5 4V4l-4 4m4-4 4 4"/>',
   tune:'<path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
@@ -28,6 +28,8 @@ const defaults=()=>({query:'',vendor:'',severity:'',epss:'',ransom:false,mode:'a
 let f=defaults();
 const state={stars:new Set(),vendors:new Set(),done:new Set()};
 const key='sectools.radar.1';
+let views=[];
+const viewsKey=key+'.views';
 const selectorKeys=['query','vendor','severity','epss','order'];
 const label={critical:'嚴重',high:'高',medium:'中',low:'低／無',none:'無評分'};
 const dateLabel=d=>d.slice(5).replace('-','/');
@@ -41,6 +43,45 @@ function readState(){
       if(Array.isArray(obj[k])) state[k]=new Set(obj[k].filter(s=>k==='vendors'?vendors.includes(s):byId.has(s)));
     }
   } catch {memoryOnly=true;}
+}
+function loadViews(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(viewsKey)||'[]');
+    if(Array.isArray(saved))for(const v of saved.slice(0,10)){
+      const config=Radar.viewConfig(v?.config);
+      if(config&&typeof v.name==='string'&&v.name.length<=24&&(!config.vendor||vendors.includes(config.vendor)))views.push({name:v.name,config});
+    }
+  }catch{memoryOnly=true;}
+}
+function saveViews(){
+  try{localStorage.setItem(viewsKey,JSON.stringify(views));}
+  catch{notice('無法儲存常用篩選，設定只在此分頁生效。');}
+  renderViews();
+}
+function renderViews(){
+  const bar=$('saved');
+  bar.hidden=!views.length;
+  const config=JSON.stringify(Radar.viewConfig(f));
+  bar.innerHTML=views.map((v,j)=>`<button data-view="${j}" aria-pressed="${JSON.stringify(v.config)===config}">${esc(v.name)}</button>`).join('');
+}
+function manageViews(){
+  const config=Radar.viewConfig(f);
+  const hint=[f.query,f.vendor,f.severity&&label[f.severity],f.epss&&'EPSS ≥ '+Number(f.epss)*100+'%',f.ransom&&'勒索關聯',f.day,f.from&&f.from+' 起',{watch:'我的追蹤',done:'已處理',all:'全部漏洞'}[f.mode],$('order').selectedOptions[0].textContent].filter(Boolean).join(' · ');
+  show('常用篩選',`<p>將目前的搜尋、篩選日期及排序存到這個瀏覽器。最多 10 組，點選名稱即可套用。</p>
+   ${!config?'<p>批次比對清單不會儲存。請先移除批次條件。</p>':views.length>=10?'<p>已達上限，請先移除一組。</p>':`<p class="hint">${esc(hint)}</p><div class="saveForm"><input id="viewName" autocomplete="off" spellcheck="false" maxlength="24" aria-label="篩選名稱" placeholder="例如 每週修補清單"><button class="primary" id="storeView">儲存篩選</button></div>`}
+   ${views.map((v,j)=>`<div class="viewRow"><button class="flat" data-view="${j}">${esc(v.name)}</button><button class="flat" data-remove="${j}" aria-label="刪除 ${esc(v.name)}">刪除</button></div>`).join('')}`);
+  const input=$('viewName');
+  if(!input)return;
+  input.focus();
+  input.oninput=()=>input.setCustomValidity('');
+  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('storeView').click();};
+  $('storeView').onclick=()=>{
+    const name=input.value.trim();
+    if(!name||views.some(v=>v.name===name)){
+      input.setCustomValidity(name?'請改用其他名稱':'請輸入名稱');input.reportValidity();return;
+    }
+    views.push({name,config});saveViews();close();toast('已加入常用篩選');
+  };
 }
 function save(){
   try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(Object.entries(state).map(([k,s])=>[k,[...s]]))));}
@@ -73,7 +114,7 @@ function summary(){
     ['critical','嚴重漏洞',all.filter(i=>i.cvss>=9).length,'alert','CVSS 9.0 至 10.0'],
     ['ransom','勒索軟體關聯',all.filter(i=>i.ransom).length,'lock','CISA 已確認關聯']
   ];
-  $('totals').innerHTML=totals.map(([id,name,n,ic,sub])=>`<button class="metric ${id}" data-focus="${id}" aria-label="只看${name}，共 ${n} 筆"><span class="metricHead">${icon(ic)}${name}</span><strong>${num(n)}</strong><span class="sub">${sub}</span></button>`).join('');
+  $('totals').innerHTML=totals.map(([id,name,n,ic,sub])=>`<button class="metric ${id}" data-focus="${id}" aria-label="只看${name}，共 ${n} 筆"><span class="metricHead">${icon(ic)}${name}</span><strong>${num(n)}</strong><span class="sub">${sub}</span><svg class="ratio" aria-hidden="true" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="100" height="4" rx="2"/><rect width="${n/all.length*100}" height="4" rx="2"/></svg></button>`).join('');
   $('allCount').textContent=num(all.length);
   $('vendor').insertAdjacentHTML('beforeend',vendors.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join(''));
   $('updated').textContent='資料更新 '+meta.asOf+'　·　已確認遭實際利用的 CVE';
@@ -84,7 +125,10 @@ function chart(){
   const data=Radar.series(all,meta.asOf,period);
   const max=Math.max(1,...data.map(([,n])=>n));
   const peak=data.find(([,n])=>n===max);
-  $('countPeriod').textContent=num(data.reduce((s,[,n])=>s+n,0));
+  const stats=Radar.comparePeriods(all,meta.asOf,period);
+  $('countPeriod').textContent=num(stats.current);
+  $('delta').textContent='較前 '+period+' 天'+(stats.change?' '+(stats.change>0?'多 ':'少 ')+Math.abs(stats.change)+' 筆':'持平');
+  $('delta').title='前一期新增 '+stats.previous+' 筆';
   $('periodName').textContent='近 '+period+' 天新增';
   $('firstDate').textContent=dateLabel(data[0][0]);
   $('lastDate').textContent=dateLabel(meta.asOf);
@@ -117,6 +161,9 @@ function row(i){
   </tr>`;
 }
 function render(){
+  renderViews();
+  $('rationale').hidden=f.order!=='priority';
+  pressed($('priority'),f.order==='priority');
   entries=Radar.select(all,f,state);
   const count=Math.ceil(entries.length/pageSize);
   page=Math.min(page,count||1);
@@ -191,9 +238,9 @@ function detail(id){
     <div class="detailActions"><button data-action="vendor" aria-pressed="${vendorWatched}">${icoLabel('star',(vendorWatched?'取消追蹤 ':'追蹤廠商 ')+i.vendor)}</button>
     <button data-action="narrow">查看同廠商</button></div>
     <h3>核對原始資料</h3>
-    <div class="links"><a href="https://www.cve.org/CVERecord?id=${id}" target="_blank" rel="noopener noreferrer">CVE.org ↗</a>
-    <a href="https://nvd.nist.gov/vuln/detail/${id}" target="_blank" rel="noopener noreferrer">NVD ↗</a>
-    <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=${id}" target="_blank" rel="noopener noreferrer">CISA KEV ↗</a></div>`);
+    <div class="links"><a href="https://www.cve.org/CVERecord?id=${id}" target="_blank" rel="noopener noreferrer">CVE.org</a>
+    <a href="https://nvd.nist.gov/vuln/detail/${id}" target="_blank" rel="noopener noreferrer">NVD</a>
+    <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=${id}" target="_blank" rel="noopener noreferrer">CISA KEV</a></div>`);
 }
 function manage(){
   show('追蹤設定',`
@@ -201,7 +248,7 @@ function manage(){
     <p class="hint">${memoryOnly?'瀏覽器目前無法儲存，關閉分頁後設定會消失。':'設定只存於這台裝置的瀏覽器，不需帳號，沒有郵件通知。'}</p>
     <h3>已追蹤廠商</h3><div id="watchTags"></div>
     <h3>選擇廠商</h3>
-    <label class="search">${icon('search')}<input id="find" type="search" aria-label="搜尋廠商" placeholder="搜尋廠商" autocomplete="off"></label>
+    <label class="search">${icon('search')}<input id="find" type="search" aria-label="搜尋廠商" placeholder="搜尋廠商" autocomplete="off" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false" spellcheck="false"></label>
     <div id="companies"></div><button class="primary" data-action="viewWatch">查看我的追蹤</button>`);
   $('find').oninput=companies;companies();
 }
@@ -215,7 +262,7 @@ function batch(){
   show('批次比對 CVE',`
     <p>從修補清單或通報中貼上編號，立即比對 KEV 目錄。系統會自動擷取、去除重複，只在本機運算，不上傳也不儲存貼上的文字。</p>
     <label for="paste">CVE 清單或純文字（上限 20 萬字元）</label>
-    <textarea id="paste" rows="6" placeholder="CVE-2021-44228&#10;CVE-2023-34362" maxlength="200000" spellcheck="false" autocomplete="off"></textarea>
+    <textarea id="paste" rows="6" placeholder="CVE-2021-44228&#10;CVE-2023-34362" maxlength="200000" spellcheck="false" autocomplete="off" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"></textarea>
     <div class="detailActions"><button class="primary" data-action="compare">比對清單</button><button data-action="example">填入範例</button></div>
     <div id="comparison" aria-live="polite"></div>`);
   $('paste').oninput=()=>$('comparison').replaceChildren();
@@ -240,11 +287,11 @@ function about(){
     <p>取自 NVD 提供的基本分數，依序採用 4.0、3.1、3.0，同版優先選用 Primary。不同版本的分數不宜直接等同。點選編號可查看版本。</p>
     <h3>EPSS · 未來 30 天利用機率</h3>
     <p>FIRST 每日模型估計觀察到利用活動的機率。機率不代表受害程度，低分也無法推翻過往已遭利用的紀錄。</p>
-    <h3>資料範圍與更新時間</h3>
+    <h3>修補優先序</h3><p>未處理的項目優先，接著比較勒索關聯、EPSS、CVSS 與收錄日。未評分排在有分數之後，這份排序未計入你的資產暴露程度。</p><h3>資料範圍與更新時間</h3>
     <p>${meta?`共 ${num(all.length)} 筆。KEV 發布日 ${meta.kevDate}，EPSS 評估日 ${meta.epssDate}，NVD 同步日 ${meta.asOf}。日期以 UTC 計。資料每日排程彙整，更新失敗會保留上次成功的版本。`:'請查看頁尾原始資料連結。'}「—」表示資料尚未提供。中文弱點類型依 CWE 或原始標題整理。</p>
     <p>趨勢和概覽均以完整目錄計算，點選摘要可重設其他條件並檢視相符項目。CSV 匯出所有符合條件的頁面。</p>
     <h3>隱私</h3>
-    <p>搜尋及批次清單都在瀏覽器內處理。追蹤和已處理狀態存於本機，清除網站資料會移除這些紀錄。匯出檔含追蹤和處理狀態，請妥善保管。</p>
+    <p>搜尋及批次清單都在瀏覽器內處理。常用篩選（含搜尋字詞）、追蹤和已處理狀態存於本機，清除網站資料會移除這些紀錄。匯出檔含追蹤和處理狀態，請妥善保管。</p>
     <p lang="en">This product uses the NVD API but is not endorsed or certified by the NVD.</p>`);
 }
 function exportCsv(){
@@ -278,6 +325,12 @@ function listClick(e){
     return;
   }
   const d=btn.dataset;
+  if(d.view!=null){
+    const v=views[Number(d.view)];
+    if($('sheet').open)close();
+    reset(v.config,true);return;
+  }
+  if(d.remove!=null){views.splice(Number(d.remove),1);saveViews();manageViews();return;}
   if(d.action){onAction(d.action,btn);return;}
   if(d.track){
     const top=$('companies').scrollTop;
@@ -309,9 +362,10 @@ function start(data){
   meta=data;
   vendors=[...new Set(all.map(i=>i.vendor))].sort((a,b)=>a.localeCompare(b));
   byId=new Map(all.map(i=>[i.id,i]));
-  readState();summary();render();$('ready').hidden=false;
+  readState();loadViews();$('views').onclick=manageViews;summary();render();$('ready').hidden=false;
   $('batch').disabled=false;
   $('manage').onclick=manage;
+  $('priority').onclick=()=>setFilter({order:f.order==='priority'?'recent':'priority'});
   $('period').onclick=()=>reset({from:Radar.shift(meta.asOf,1-period)},true);
   $('ransom').onclick=()=>setFilter({ransom:!f.ransom});
   $('batch').onclick=batch;$('export').onclick=exportCsv;
@@ -333,8 +387,8 @@ function start(data){
         <p>截至 ${meta.asOf}，本站的已遭利用漏洞目錄未收錄這個編號。這不代表漏洞不存在或沒有風險，新公開的資訊也可能尚未同步。</p>
         <p>請查閱原始紀錄與供應商公告，核對版本、影響範圍及修補方式。</p>
         <div class="links">
-          <a href="https://www.cve.org/CVERecord?id=${id}" target="_blank" rel="noopener noreferrer">CVE.org ↗</a>
-          <a href="https://nvd.nist.gov/vuln/detail/${id}" target="_blank" rel="noopener noreferrer">NVD ↗</a>
+          <a href="https://www.cve.org/CVERecord?id=${id}" target="_blank" rel="noopener noreferrer">CVE.org</a>
+          <a href="https://nvd.nist.gov/vuln/detail/${id}" target="_blank" rel="noopener noreferrer">NVD</a>
         </div>`);
       return;
     }

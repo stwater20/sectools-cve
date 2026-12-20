@@ -13,18 +13,24 @@
   <link rel="stylesheet" href="./style.css">
   <script src="./core.js" defer></script>
   <script src="./app.js" defer></script>
+<meta property="og:site_name" content="SecTools.tw">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:title" content="已遭利用漏洞情報｜CVE Radar · SecTools.tw">
+<meta property="og:description" content="追蹤 CISA KEV 已遭利用漏洞，查看 CVSS、EPSS 與勒索軟體關聯。繁體中文分類，支援批次比對 CVE、追蹤廠商和匯出 CSV，無須登入。">
+<meta property="og:url" content="https://cve.sectools.tw/">
+<meta property="og:image" content="https://cve.sectools.tw/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="已遭利用漏洞情報｜CVE Radar · SecTools.tw">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
 <a href="#catalog" class="skip">跳到漏洞清單</a>
-<header><div class="wrap bar">
-  <a class="brand" href="./" aria-label="SecTools CVE Radar 首頁"><img src="./brand.svg" alt="" width="40" height="40">SecTools <span>CVE Radar</span></a>
-  <nav aria-label="SecTools 服務">
-    <a href="./" aria-current="page">漏洞情報</a>
-    <a href="https://news.sectools.tw/">資安新聞</a>
-    <a href="https://intel.sectools.tw/">IOC 比對</a>
-    <a href="https://logs.sectools.tw/">日誌分析</a>
-  </nav>
-  <button id="about" class="flat" type="button"><i data-icon="info"></i>資料說明</button>
+<header><div class="wrap suite">
+<a class="identity" href="./" aria-label="SecTools CVE Radar 首頁"><img src="./brand.svg" alt="" width="40" height="40">SecTools<span>CVE Radar</span></a>
+<nav aria-label="SecTools 服務"><a href="./" aria-current="page">漏洞情報</a><a href="https://news.sectools.tw/">資安新聞</a><a href="https://intel.sectools.tw/">IOC 比對</a><a href="https://logs.sectools.tw/">日誌分析</a></nav>
+<button id="about" class="flat" type="button"><i data-icon="info"></i>資料說明</button>
 </div></header>
 <main class="wrap" id="main">
   <section class="heading">
@@ -41,8 +47,8 @@
     <section class="summary" aria-label="目錄總覽">
       <div class="trend">
         <div class="trendTop">
-          <div><button type="button" id="period" class="period" aria-label="只看趨勢期間新增的項目"><span id="periodName">近 30 天新增</span> <i data-icon="arrowUp"></i></button>
-          <div class="big"><span id="countPeriod">—</span><small>筆</small></div></div>
+          <div><button type="button" id="period" class="period" aria-label="只看趨勢期間新增的項目"><span id="periodName">近 30 天新增</span></button>
+          <div class="big"><span id="countPeriod">—</span><small>筆</small><span id="delta"></span></div></div>
           <div class="switch" aria-label="趨勢期間"><button data-days="30" aria-pressed="true">30 天</button><button data-days="90" aria-pressed="false">90 天</button></div>
         </div>
         <div class="chart" id="chart" role="group" aria-label="按日期查看新增漏洞"></div>
@@ -57,11 +63,12 @@
           <button data-mode="watch" aria-pressed="false"><i data-icon="star"></i>我的追蹤 <span id="watchCount"></span></button>
           <button data-mode="done" aria-pressed="false"><i data-icon="check"></i>已處理 <span id="doneCount"></span></button>
         </div>
-        <button class="flat" id="manage"><i data-icon="tune"></i>追蹤設定</button>
+        <div class="tools"><button class="flat" id="priority" aria-pressed="false">修補優先序</button><button class="flat" id="views"><i data-icon="bookmark"></i>常用篩選</button><button class="flat" id="manage"><i data-icon="tune"></i>追蹤設定</button></div>
       </div>
+      <div id="saved" aria-label="套用常用篩選" hidden></div>
       <div class="toolbar">
         <label class="search"><i data-icon="search"></i>
-          <input id="query" type="search" placeholder="搜尋 CVE、廠商、產品或弱點類型" aria-label="搜尋 CVE、廠商、產品或弱點類型" maxlength="300" autocomplete="off" spellcheck="false"><kbd>/</kbd>
+          <input id="query" type="search" placeholder="搜尋 CVE、廠商、產品或弱點類型" aria-label="搜尋 CVE、廠商、產品或弱點類型" maxlength="300" autocomplete="off" spellcheck="false" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"><kbd>/</kbd>
         </label>
         <div class="filters">
           <label><select id="vendor" aria-label="依廠商篩選"><option value="">所有廠商</option></select></label>
@@ -77,9 +84,10 @@
       <div class="barMeta"><div id="tags"></div><div class="sort">
         <span id="result" aria-live="polite"></span>
         <label><i data-icon="sort"></i><select id="order" aria-label="排序">
-          <option value="recent">最新收錄</option><option value="score">CVSS 由高到低</option><option value="prob">EPSS 由高到低</option>
+          <option value="recent">最新收錄</option><option value="priority">修補優先序</option><option value="score">CVSS 由高到低</option><option value="prob">EPSS 由高到低</option>
           <option value="oldest">最早收錄</option>
         </select></label></div></div>
+      <div id="rationale" hidden>未處理排在前面，依序比較已知勒索關聯、EPSS、CVSS、收錄日。請先核對自家產品版本與對外暴露程度。</div>
       <div class="tableFrame">
         <table>
           <caption class="sr">符合篩選的已遭利用漏洞，點選編號查看詳情</caption>
@@ -98,7 +106,7 @@
 <footer class="wrap">
   <p>資料來源　<a href="https://github.com/cisagov/kev-data">CISA KEV</a>　·　<a href="https://nvd.nist.gov/">NVD</a>　·　<a href="https://www.first.org/epss/">FIRST EPSS</a></p>
   <p>This product uses the NVD API but is not endorsed or certified by the NVD.</p>
-  <p>清單比對與追蹤在本機完成。未列入 KEV 的漏洞仍可能有風險。 <a href="https://sectools.tw/">SecTools.tw ↗</a></p>
+  <p>清單比對與追蹤在本機完成。未列入 KEV 的漏洞仍可能有風險。 <a href="https://sectools.tw/">SecTools.tw</a></p>
 </footer>
 <dialog id="sheet" aria-labelledby="dialogTitle">
   <div class="sheetHeader"><h2 id="dialogTitle"></h2><button class="icon" id="close" aria-label="關閉視窗"><i data-icon="close"></i></button></div>
