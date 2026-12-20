@@ -290,3 +290,40 @@ footer a:hover,dialog a:hover{ text-decoration:underline;text-underline-offset:4
 #priority[aria-pressed=true]{background:#dce9f1;color:#103550}
 @media(max-width:620px){.modes .tools{justify-content:space-between;gap:8px}.modes .tools button{padding:5px 7px;min-height:38px}.modesInner{gap:5px}.modesInner button{font-size:14px}}
 @media(max-width:360px){.modesInner button{font-size:13px}.modes .tools button{font-size:12px}}
+
+/* Supplemental reports are separate from confirmed KEV metrics. */
+#publicFeeds{display:flex;align-items:center;gap:12px;margin:14px 0 0;font-size:13px}
+#publicFeeds strong{color:var(--sub);font-weight:600}
+#publicFeeds button{min-height:36px;gap:9px;padding:6px 12px;color:var(--blue);font-size:13px}
+#publicFeeds b{font:600 14px var(--mono);color:var(--ink)}
+#feedNote{margin-left:auto;color:var(--sub);font-size:12px}
+#feedTabs{margin-bottom:12px}
+#alertHelp{margin-top:10px}
+#alertCount{color:var(--blue);font-size:12px;font-weight:600;margin:14px 0 6px}
+.alertRow{padding:16px 0;border-top:1px solid var(--rule)}
+.alertRow header,.alertRow>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border:0;font-size:12px;color:var(--sub)}
+.alertRow time{margin-left:auto;font-variant-numeric:tabular-nums}
+.alertRow header>a{font:650 14px/1.5 var(--mono)}
+.alertRow header>b,.alertRow header>span{color:#226257;background:#e1f3ed;padding:1px 5px;border-radius:4px;font-weight:600;font-size:11px}
+.alertRow header>b{color:#913509;background:#fff0e5}
+#content .alertRow p{font-size:14px;line-height:1.55;margin:6px 0 10px}
+.alertRow>div a{font-weight:600;margin-left:6px}
+.alertRow>div a:first-of-type{margin-left:auto}
+.alertRow .score{font-size:12px;min-width:32px;padding:3px}
+.also{padding:14px 16px;background:#f1f6fa;border-radius:10px;margin:16px 0}
+.also h3{font-size:14px}
+#content .also p:last-child{margin:0}
+#moreAlerts{width:100%}
+@media(max-width:860px){
+ #publicFeeds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ #publicFeeds strong{grid-column:1/-1;grid-row:1}
+ #feedNote{grid-column:1/-1;grid-row:1}
+}
+@media(max-width:510px){
+ #publicFeeds button{flex-direction:column;gap:2px;font-size:12px;padding:6px 0}
+ #feedNote{font-size:11px}
+ #feedTabs{display:grid;grid-template-columns:1fr 1fr}
+ #feedTabs button{font-size:13px}
+ .alertRow time{font-size:11px}
+}
+@media(max-width:355px){#feedNote{grid-row:auto;margin-left:0}}

@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""Build a small, defensive-only KEV inventory. No API keys or external packages."""
+"""Build a defensive KEV inventory and separate NVD/Taiwan bulletin index. No API keys or external packages."""
 import csv
 import datetime as dt
 import gzip
+import hashlib
+import xml.etree.ElementTree as ET
 import io
 import json
 import math
+import ssl
+import subprocess
 import os
 from pathlib import Path
+import zlib
 import re
 import time
+import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +40,20 @@ def download(url, limit=64_000_000):
                 if not payload or len(payload) > limit:
                     raise ValueError('Unexpected download size')
                 return payload
+        except urllib.error.URLError as err:
+            # Some macOS Python builds lack TLS 1.3. Keep TLS and certificate checks enabled.
+            if isinstance(err.reason, ssl.SSLError):
+                try:
+                    payload = subprocess.check_output(['curl','--proto','=https','--proto-redir','=https',
+                                                       '--max-time','50','--max-filesize',str(limit),'-fsSL',url])
+                    if not payload or len(payload)>limit:
+                        raise ValueError('Unexpected download size')
+                    return payload
+                except subprocess.CalledProcessError as failure:
+                    raise OSError('HTTPS download failed') from failure
+            if attempt == 2:
+                raise
+            time.sleep(8 * (attempt + 1))
         except (OSError, ValueError):
             if attempt == 2:
                 raise
@@ -125,6 +145,103 @@ def build(kev, scores, epss_day, cvss_scores):
             'epssDate': epss_day, 'items': sorted(rows.values(), key=lambda r: (r['added'], r['id']), reverse=True)}
 
 
+ALERTS = OUTPUT.with_name('alerts.json')
+NICS = 'https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/'
+NVD_FEED = 'https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-recent'
+
+
+def parse_tw(raw):
+    if re.search(br'<!DOCTYPE|<!ENTITY', raw, re.I):
+        raise ValueError('Unexpected XML declaration')
+    rows = {}
+    for item in ET.fromstring(raw).findall('channel/item'):
+        link = (item.findtext('link') or '').strip()
+        if not link.startswith(NICS) or not re.fullmatch('[a-zA-Z0-9_-]{1,120}', link[len(NICS):]):
+            continue
+        title = ' '.join((item.findtext('title') or '').split())
+        date = dt.date.fromisoformat(item.findtext('pubDate')[:10])
+        if date > TODAY + dt.timedelta(days=1):
+            raise ValueError('Future alert')
+        for key in re.findall(r'(?<![A-Z0-9])CVE-[0-9]{4}-[0-9]{4,19}(?![A-Z0-9])', title.upper()):
+            if key not in rows or rows[key]['date'] < date.isoformat():
+                rows[key] = dict(id=key, date=date.isoformat(), title=title[:240], path=link[len(NICS):])
+    return list(rows.values())
+
+
+def parse_recent(meta, raw):
+    info = dict(line.split(':', 1) for line in meta.decode().splitlines() if ':' in line)
+    if len(raw) != int(info['gzSize']) or not 0 < int(info['size']) <= 100_000_000:
+        raise ValueError('Invalid NVD size')
+    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+        body = stream.read(int(info['size'])+1)
+    if len(body) != int(info['size']) or hashlib.sha256(body).hexdigest() != info['sha256'].strip().lower():
+        raise ValueError('Invalid NVD digest')
+    doc = json.loads(body)
+    if doc.get('version') != '2.0' or doc['totalResults'] != len(doc['vulnerabilities']):
+        raise ValueError('Incomplete recent feed')
+    day = dt.date.fromisoformat(check_date(doc['timestamp'][:10]))
+    if (TODAY-day).days > 2:
+        raise ValueError('Stale recent feed')
+    rows = {}
+    for record in doc['vulnerabilities']:
+        c = record['cve']
+        if c.get('vulnStatus','').lower() == 'rejected':
+            continue
+        key = c['id']
+        if not ID_RE.fullmatch(key) or key in rows:
+            raise ValueError('Unexpected recent identifier')
+        score, version = cvss(c.get('metrics', {}))
+        cwes = sorted({d['value'] for w in c.get('weaknesses', []) for d in w.get('description', [])
+                       if re.fullmatch('CWE-[0-9]{1,6}', d.get('value',''))})
+        original = next((d['value'] for d in c.get('descriptions', []) if d.get('lang')=='en'), '')
+        # Display a short text-only preview. Discard links and examples from the record.
+        clean = re.split(r'(?i)https?://|<|```|\\x[0-9A-F]{2}|(?:proof.of.concept|for example)\b', original)[0]
+        clean = ' '.join(re.sub(r'[\u202a-\u202e\u2066-\u2069]', '', clean).split())
+        title = clean if len(clean)<=165 else clean[:165].rsplit(' ',1)[0]+'…'
+        rows[key] = dict(id=key, date=check_date(c['published'][:10]), title=title, cwe=cwes,
+                         cvss=score, version=version, wp=bool(re.search(r'\bWordPress\b', original,re.I)))
+    return list(rows.values())
+
+
+def recent():
+    for attempt in range(2):
+        try:
+            return parse_recent(download(NVD_FEED+'.meta', 4096), download(NVD_FEED+'.json.gz', 25_000_000))
+        except ValueError:
+            if attempt:
+                raise
+            time.sleep(5)
+
+
+def collect_alerts(previous, feeds):
+    data = {}
+    for name, fetch, minimum in feeds:
+        old = previous.get(name)
+        try:
+            rows = sorted(fetch(), key=lambda row:(row['date'],row['id']), reverse=True)
+            if len(rows)<minimum or (old and (rows[0]['date']<old['items'][0]['date'] or
+                                           (name=='tw' and len(rows)<len(old['items'])*.75))):
+                raise ValueError('Incomplete supplemental feed')
+            data[name] = {'asOf':TODAY.isoformat(), 'ok':True, 'items':rows}
+        except (ValueError,KeyError,TypeError,IndexError,ET.ParseError,OSError,EOFError,zlib.error) as err:
+            if not old or not old['items']:
+                raise
+            print(f'::warning::{name} unavailable ({type(err).__name__}), keeping verified snapshot')
+            data[name] = dict(old, ok=False)
+        print(name, len(data[name]['items']), 'identifiers as of', data[name]['asOf'])
+    return data
+
+
+def refresh_alerts():
+    previous = json.loads(ALERTS.read_bytes()) if ALERTS.exists() else {}
+    feeds = [('recent', recent, 50), ('tw', lambda: parse_tw(download('https://www.nics.nat.gov.tw/RSS2.xml', 8_000_000)), 50)]
+    data = collect_alerts(previous, feeds)
+    data['license'] = 'CVE © 1999–2026 The MITRE Corporation. See NOTICE.txt in this directory.'
+    temporary = ALERTS.with_suffix('.tmp')
+    temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False)+'\n', encoding='utf-8')
+    os.replace(temporary, ALERTS)
+
+
 def main():
     kev = json.loads(download(SOURCES['kev'], 15_000_000))
     print(kev['count'], 'KEV records from', kev['dateReleased'])
@@ -139,6 +256,7 @@ def main():
     temporary = OUTPUT.with_suffix('.tmp')
     temporary.write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':'), allow_nan=False) + '\n', encoding='utf-8')
     os.replace(temporary, OUTPUT)
+    refresh_alerts()
     print(f'Updated {OUTPUT.name}: {OUTPUT.stat().st_size} bytes')
 
 

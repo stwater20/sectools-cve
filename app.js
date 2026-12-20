@@ -175,6 +175,10 @@ function render(){
     '<h3>建立你的追蹤清單</h3><p>點選漏洞旁的星號，或追蹤整個廠商。</p><button data-action="manage">選擇廠商</button>':
     f.mode==='done'&&!state.done.size?'<h3>還沒有已處理項目</h3><p>在漏洞詳情中標記處理進度。</p><button data-mode="all">查看全部</button>':
     '<h3>找不到符合條件的漏洞</h3><p>本目錄僅收錄 CISA KEV，沒有結果不代表產品安全。</p><button data-reset>清除篩選</button>';
+  if(!entries.length&&f.query.trim()&&feeds){
+    const n=Radar.findAlerts(alerts,'all',f.query).length;
+    if(n)$('empty').insertAdjacentHTML('beforeend',` <button class="primary" data-feed="all" data-search>查看 ${num(n)} 筆相關公告</button>`);
+  }
   $('export').disabled=!entries.length;
   $('watchCount').textContent=num(all.filter(i=>Radar.isWatched(i,state)).length);
   $('doneCount').textContent=num(state.done.size);
@@ -210,6 +214,90 @@ function close(){
   if(openedId)history.replaceState(null,'',location.pathname+location.search);
   openedId='';$('sheet').close();$('content').replaceChildren();
 }
+let alerts=new Map(),feeds=null,scope='recent',limit=15;
+const twBase='https://www.nics.nat.gov.tw/core_business/information_security_information_sharing/Vulnerability_Alert_Announcements/';
+const outLink=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+function delayed(key){
+  return !feeds[key].ok||Date.now()-Date.parse(feeds[key].asOf)>4*86400000;
+}
+function feedDate(key){
+  return feeds[key].asOf+(delayed(key)?'（沿用舊資料）':'');
+}
+function related(id){
+  const row=alerts.get(id);
+  if(!row)return '';
+  const {tw,recent}=row;
+  return `<section class="also">
+    ${tw?`<h3>資安院警訊 · ${tw.date}</h3><p>${outLink(twBase+tw.path,tw.title)}</p>`:''}
+    ${recent?`<h3>NVD · ${recent.date} 公開</h3>
+    <p>${esc(row.category)}　${recent.cvss==null?'尚未評分':'CVSS '+esc(recent.version)+' '+score(recent)}</p>
+    <p lang="en">${esc(recent.title)}</p>`:''}
+    <p class="hint">同步日　${tw?'資安院 '+feedDate('tw')+'　':''}${recent?'NVD '+feedDate('recent'):''}</p>
+    </section>`;
+}
+function browse(kind,q=''){
+  if(!feeds)return;
+  scope=kind;
+  show('漏洞公告查詢',`
+    <div class="detailActions" id="feedTabs">
+      <button data-scope="all">全部</button><button data-scope="tw">台灣警訊</button>
+      <button data-scope="recent">NVD 近期</button><button data-scope="wp">WordPress</button>
+    </div>
+    <label class="search">${icon('search')}<input id="alertSearch" type="search" maxlength="200" placeholder="搜尋產品、弱點類型或 CVE" aria-label="搜尋漏洞公告" autocomplete="off" spellcheck="false" data-gramm="false"></label>
+    <p class="hint" id="alertHelp"></p>
+    <div id="alertCount" role="status"></div><div id="advisories"></div>
+    <button id="moreAlerts" hidden>顯示更多</button>`);
+  $('alertSearch').value=q;
+  $('alertSearch').oninput=()=>showAlerts();
+  $('moreAlerts').onclick=()=>showAlerts(true);
+  showAlerts();
+}
+function showAlerts(more=false){
+  for(const btn of $('feedTabs').children)btn.setAttribute('aria-pressed',btn.dataset.scope===scope);
+  const notes={all:'兩份公告按 CVE 編號合併。',tw:'依資安院公告標題提及的 CVE 整理，每個編號顯示最近一次公告。',recent:'NVD 近期資料涵蓋約 8 天，排除已撤回的編號。',wp:'NVD 近期說明提及 WordPress 的項目，可能涉及外掛、佈景主題或核心。'};
+  $('alertHelp').textContent=notes[scope]+'只有標記 KEV 的項目已列入 CISA 目錄。';
+  const list=Radar.findAlerts(alerts,scope,$('alertSearch').value);
+  const from=more?limit:0;
+  limit=from+15;
+  const updated=[scope!=='recent'&&scope!=='wp'?'資安院 '+feedDate('tw'):'',scope!=='tw'?'NVD '+feedDate('recent'):''].filter(Boolean);
+  $('alertCount').textContent=num(list.length)+' 筆 CVE　同步日 '+updated.join(' · ');
+  if(!more)$('advisories').replaceChildren();
+  const html=list.slice(from,limit).map(row=>{
+    const {id,recent,tw}=row;
+    const focus=scope==='tw'?tw:recent||tw;
+    return `<article class="alertRow">
+      <header>${outLink('./#'+id,id)}
+      ${byId.has(id)?'<b>KEV</b>':''}${tw?'<span>台灣警訊</span>':''}
+      <time>${focus.date}</time></header>
+      <p>${esc(focus.title||'請查閱原始公告')}</p>
+      <div>${recent?`${esc(row.category)}　${recent.cvss==null?'尚未評分':'CVSS '+esc(recent.version)+' '+score(recent)}`:''}
+      ${tw?outLink(twBase+tw.path,'資安院原文'):''} ${outLink('https://nvd.nist.gov/vuln/detail/'+id,'NVD')}</div>
+    </article>`;
+  }).join('');
+  $('advisories').insertAdjacentHTML('beforeend',html||'<p>沒有符合的公告，請試試較短的產品名稱或其他來源。</p>');
+  $('moreAlerts').hidden=list.length<=limit;
+  if(more)$('advisories').children[from]?.querySelector('a')?.focus({preventScroll:true});
+}
+async function loadAlerts(){
+  try{
+    const response=await fetch('./data/alerts.json',{cache:'no-cache'});
+    if(!response.ok)throw Error('Feed request failed');
+    const data=await response.json();
+    alerts=Radar.alertIndex(data);feeds=data;
+    $('twN').textContent=num(data.tw.items.length);
+    $('recentN').textContent=num(data.recent.items.length);
+    $('wpN').textContent=num(data.recent.items.filter(i=>i.wp).length);
+    $('feedNote').textContent=['tw','recent'].some(delayed)?'部分公告沿用舊資料':'按 CVE 計數，含未列入 KEV 的項目';
+    for(const el of document.querySelectorAll('button[data-feed]'))el.disabled=false;
+    if(meta){
+      render();
+      if($('extraRecord')&&openedId)$('extraRecord').innerHTML=related(openedId);
+      if($('comparison')?.textContent)compare();
+    }
+  }catch{
+    $('feedNote').textContent='公告暫時無法載入，仍可查詢 KEV';
+  }
+}
 function detail(id){
   const i=byId.get(id); if(!i)return;
   openedId=id;
@@ -237,6 +325,7 @@ function detail(id){
     <p class="hint">期限針對美國聯邦民政行政部門機關。請向原廠核對實際部署版本與安全更新，依組織政策安排處理。</p>
     <div class="detailActions"><button data-action="vendor" aria-pressed="${vendorWatched}">${icoLabel('star',(vendorWatched?'取消追蹤 ':'追蹤廠商 ')+i.vendor)}</button>
     <button data-action="narrow">查看同廠商</button></div>
+    <div id="extraRecord">${related(id)}</div>
     <h3>核對原始資料</h3>
     <div class="links"><a href="https://www.cve.org/CVERecord?id=${id}" target="_blank" rel="noopener noreferrer">CVE.org</a>
     <a href="https://nvd.nist.gov/vuln/detail/${id}" target="_blank" rel="noopener noreferrer">NVD</a>
@@ -260,7 +349,7 @@ function companies(){
 }
 function batch(){
   show('批次比對 CVE',`
-    <p>從修補清單或通報中貼上編號，立即比對 KEV 目錄。系統會自動擷取、去除重複，只在本機運算，不上傳也不儲存貼上的文字。</p>
+    <p>從修補清單或通報中貼上編號，比對 CISA KEV、台灣警訊與 NVD 近期公告。系統會自動擷取、去除重複，只在本機運算，不上傳也不儲存貼上的文字。</p>
     <label for="paste">CVE 清單或純文字（上限 20 萬字元）</label>
     <textarea id="paste" rows="6" placeholder="CVE-2021-44228&#10;CVE-2023-34362" maxlength="200000" spellcheck="false" autocomplete="off" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"></textarea>
     <div class="detailActions"><button class="primary" data-action="compare">比對清單</button><button data-action="example">填入範例</button></div>
@@ -272,17 +361,26 @@ function compare(){
   const ids=Radar.extract($('paste').value);
   const result=$('comparison');
   if(!ids.length){result.textContent='找不到有效 CVE 編號，請確認格式或試用範例。';return;}
-  const misses=ids.filter(id=>!byId.has(id)), count=ids.length-misses.length;
+  const {confirmed,supplemental,absent:misses}=Radar.compareAlerts(ids,byId,alerts),count=confirmed.length;
+  const also=confirmed.filter(id=>alerts.get(id)?.tw);
+  const links=group=>group.slice(0,40).map(id=>outLink('./#'+id,id)+(alerts.get(id)?.tw?'（台灣警訊）':'')).join('、')+(group.length>40?' …':'');
   result.innerHTML=`<h3>共 ${num(ids.length)} 筆，${num(count)} 筆在 KEV 中</h3>
-    ${misses.length?`<details><summary>未收錄 ${num(misses.length)} 筆</summary><pre>${misses.join('\n')}</pre></details>`:''}
+    ${feeds?'':'<p class="hint">其他公告尚未載入，目前只比對 KEV。</p>'}
+    ${also.length?`<details><summary>其中 ${num(also.length)} 筆也有台灣警訊</summary><p>${links(also)}</p></details>`:''}
+    ${supplemental.length?`<h3>另有 ${num(supplemental.length)} 筆僅符合其他公告</h3><p>${links(supplemental)}</p>
+      ${supplemental.length>40?`<details><summary>所有符合其他公告的編號</summary><pre>${supplemental.join('\n')}</pre></details>`:''}`:''}
+    ${misses.length?`<details><summary>目前資料未收錄 ${num(misses.length)} 筆</summary><pre>${misses.join('\n')}</pre></details>`:''}
     <p class="hint">未收錄不等於沒有風險。本次只比對 CVE 編號，不判斷你的系統是否受影響。</p>
-    ${count?'<button class="primary" data-action="applyBatch">查看符合項目</button>':''}`;
+    ${count?'<button class="primary" data-action="applyBatch">查看 KEV 項目</button>':''}`;
   result.scrollIntoView({block:'nearest'});
 }
 function about(){
   show('資料與判讀方式',`
     <h3>CISA KEV · 已遭利用漏洞</h3>
     <p>只收錄 CISA 確認有實際利用紀錄的漏洞。收錄日可能晚於 CVE 公告日。「勒索關聯未知」代表尚無確認資訊。</p>
+    <h3>台灣警訊與 NVD 近期公告</h3>
+    <p>國家資通安全研究院 RSS 標題中的 CVE 與 NVD 近期約八天的公開資料，可在其他漏洞公告和批次比對中查詢。WordPress 是 NVD 說明的關鍵字篩選。各分類可能重疊，分開計數。是否已遭利用僅依 KEV 標示。追蹤、趨勢、修補清單與 CSV 僅涵蓋 KEV。</p>
+    <p class="hint">${feeds?'資安院同步日 '+feedDate('tw')+'，NVD 近期同步日 '+feedDate('recent')+'。':'其他公告尚未載入。'}公告摘要僅供辨識，請以原始公告為準。<a href="./data/NOTICE.txt" target="_blank" rel="noopener noreferrer">CVE 授權與資料出處</a></p>
     <h3>CVSS · 技術嚴重度</h3>
     <p>取自 NVD 提供的基本分數，依序採用 4.0、3.1、3.0，同版優先選用 Primary。不同版本的分數不宜直接等同。點選編號可查看版本。</p>
     <h3>EPSS · 未來 30 天利用機率</h3>
@@ -325,6 +423,8 @@ function listClick(e){
     return;
   }
   const d=btn.dataset;
+  if(d.feed){browse(d.feed,d.search!==undefined?f.query:'');return;}
+  if(d.scope){scope=d.scope;showAlerts();return;}
   if(d.view!=null){
     const v=views[Number(d.view)];
     if($('sheet').open)close();
@@ -383,6 +483,7 @@ function start(data){
       openedId=id;
       reset({query:id});
       show(id,`
+        <div id="extraRecord">${related(id)}</div>
         <h3>目前未列入 CISA KEV</h3>
         <p>截至 ${meta.asOf}，本站的已遭利用漏洞目錄未收錄這個編號。這不代表漏洞不存在或沒有風險，新公開的資訊也可能尚未同步。</p>
         <p>請查閱原始紀錄與供應商公告，核對版本、影響範圍及修補方式。</p>
@@ -396,6 +497,7 @@ function start(data){
   }
   window.addEventListener('hashchange',hash);hash();
 }
+loadAlerts();
 fetch('./data/kev.json',{cache:'no-cache'}).then(res=>{if(!res.ok)throw Error('Request failed');return res.json();}).then(start).catch(err=>{
   console.error('KEV load failed',err);
   $('updated').innerHTML='暫時無法載入目錄，請檢查連線。 <a href="./">重新整理</a>';

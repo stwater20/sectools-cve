@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#142e43">
-  <meta name="description" content="追蹤 CISA KEV 已遭利用漏洞，查看 CVSS、EPSS 與勒索軟體關聯。繁體中文分類，支援批次比對 CVE、追蹤廠商和匯出 CSV，無須登入。">
+  <meta name="description" content="追蹤 CISA KEV 已遭利用漏洞，查看 CVSS、EPSS 與勒索軟體關聯。交叉查詢資安院警訊與 NVD 近期 CVE，支援批次比對、追蹤廠商和匯出 CSV。">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'">
   <title>已遭利用漏洞情報｜CVE Radar · SecTools.tw</title>
@@ -17,7 +17,7 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:title" content="已遭利用漏洞情報｜CVE Radar · SecTools.tw">
-<meta property="og:description" content="追蹤 CISA KEV 已遭利用漏洞，查看 CVSS、EPSS 與勒索軟體關聯。繁體中文分類，支援批次比對 CVE、追蹤廠商和匯出 CSV，無須登入。">
+<meta property="og:description" content="追蹤 CISA KEV 已遭利用漏洞，查看 CVSS、EPSS 與勒索軟體關聯。交叉查詢資安院警訊與 NVD 近期 CVE，支援批次比對、追蹤廠商和匯出 CSV。">
 <meta property="og:url" content="https://cve.sectools.tw/">
 <meta property="og:image" content="https://cve.sectools.tw/share.png">
 <meta property="og:image:width" content="1200">
@@ -56,10 +56,17 @@
       </div>
       <div id="totals" class="totals"></div>
     </section>
+    <section id="publicFeeds" aria-label="其他漏洞公告">
+      <strong>其他漏洞公告</strong>
+      <button data-feed="tw" disabled>台灣警訊 <b id="twN">—</b></button>
+      <button data-feed="recent" disabled>近期 CVE <b id="recentN">—</b></button>
+      <button data-feed="wp" disabled>WordPress <b id="wpN">—</b></button>
+      <span id="feedNote" role="status">讀取公告中…</span>
+    </section>
     <section id="catalog" aria-label="漏洞清單">
       <div class="modes">
         <div id="modes" class="modesInner">
-          <button data-mode="all" aria-pressed="true">全部漏洞 <span id="allCount"></span></button>
+          <button data-mode="all" aria-pressed="true">全部 KEV <span id="allCount"></span></button>
           <button data-mode="watch" aria-pressed="false"><i data-icon="star"></i>我的追蹤 <span id="watchCount"></span></button>
           <button data-mode="done" aria-pressed="false"><i data-icon="check"></i>已處理 <span id="doneCount"></span></button>
         </div>
@@ -104,7 +111,7 @@
   </div>
 </main>
 <footer class="wrap">
-  <p>資料來源　<a href="https://github.com/cisagov/kev-data">CISA KEV</a>　·　<a href="https://nvd.nist.gov/">NVD</a>　·　<a href="https://www.first.org/epss/">FIRST EPSS</a></p>
+  <p>資料來源　<a href="https://github.com/cisagov/kev-data">CISA KEV</a>　·　<a href="https://nvd.nist.gov/">NVD</a>　·　<a href="https://www.first.org/epss/">FIRST EPSS</a>　·　<a href="https://www.nics.nat.gov.tw/rss_service/">資安院</a>　·　<a href="./data/NOTICE.txt">資料授權</a></p>
   <p>This product uses the NVD API but is not endorsed or certified by the NVD.</p>
   <p>清單比對與追蹤在本機完成。未列入 KEV 的漏洞仍可能有風險。 <a href="https://sectools.tw/">SecTools.tw</a></p>
 </footer>

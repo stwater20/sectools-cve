@@ -1,4 +1,4 @@
-name: Daily KEV data
+name: Daily vulnerability feeds
 on:
   schedule:
     - cron: '43 16 * * *'
@@ -30,10 +30,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- data/kev.json; then exit 0; fi
+          if git diff --quiet -- data/kev.json data/alerts.json; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- data/kev.json
-          git commit -m "Refresh validated CISA KEV, NVD CVSS and FIRST EPSS"
+          git add -- data/kev.json data/alerts.json
+          git commit -m "Refresh CISA KEV, FIRST EPSS, NVD and Taiwan NICS alerts"
           git push origin HEAD:main
           gh workflow run pages.yml --ref main

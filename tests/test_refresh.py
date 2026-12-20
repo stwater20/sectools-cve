@@ -1,4 +1,8 @@
 import json
+import io
+from contextlib import redirect_stdout
+import gzip
+import hashlib
 import unittest
 from scripts import refresh as r
 
@@ -26,6 +30,50 @@ class RefreshTests(unittest.TestCase):
         self.assertLessEqual(max(data['kevDate'], data['epssDate']), data['asOf'])
         for field, minimum in [('epss', .8), ('cvss', .65)]:
             self.assertGreaterEqual(sum(i[field] is not None for i in data['items']) / len(data['items']), minimum)
+
+
+    def test_tw_boundaries_and_latest(self):
+        def entry(path,date,ids):
+            return f'<item><link>{path}</link><pubDate>{date}</pubDate><title>{ids}</title></item>'
+        xml='<rss><channel>'+entry(r.NICS+'old','2025-01-01','CVE-2025-1000')+entry(
+            r.NICS+'valid_1','2025-02-01','CVE-2025-1000、cve-2025-1200 CVE-2025-999')+entry(
+            r.NICS+'../bad','2025-03-01','CVE-2025-1300')+'</channel></rss>'
+        result=r.parse_tw(xml.encode())
+        self.assertEqual({row['id'] for row in result},{'CVE-2025-1000','CVE-2025-1200'})
+        self.assertEqual({row['path'] for row in result},{'valid_1'})
+        self.assertRaises(ValueError,r.parse_tw,b'<!DOCTYPE test><rss/>')
+
+    def test_recent_integrity_and_rejected(self):
+        cve={'id':'CVE-2025-2000','published':'2025-01-02','descriptions':[{'lang':'en','value':'WordPress preview https://example.org'}]}
+        doc={'version':'2.0','totalResults':2,'timestamp':r.TODAY.isoformat(),
+             'vulnerabilities':[{'cve':cve},{'cve':{'vulnStatus':'Rejected'}}]}
+        body=json.dumps(doc).encode()
+        raw=gzip.compress(body)
+        info=f'gzSize:{len(raw)}\nsize:{len(body)}\nsha256:{hashlib.sha256(body).hexdigest().upper()}'.encode()
+        rows=r.parse_recent(info,raw)
+        self.assertEqual(len(rows),1)
+        self.assertTrue(rows[0]['wp'])
+        self.assertEqual(rows[0]['title'],'WordPress preview')
+        self.assertRaises(ValueError,r.parse_recent,info+b'0',raw)
+        self.assertRaises(ValueError,r.parse_recent,info,raw[:-1])
+
+    def test_failed_source_cannot_replace_healthy_sibling(self):
+        row={'date':'2025-01-01','id':'CVE-2025-1111'}
+        old={'asOf':'2025-01-01','ok':True,'items':[row]}
+        feeds=[('tw',lambda:[],1),('recent',lambda:[row],1)]
+        with redirect_stdout(io.StringIO()) as log:
+            out=r.collect_alerts({'tw':old},feeds)
+        self.assertIn('::warning::tw',log.getvalue())
+        self.assertEqual(out['tw'],dict(old,ok=False))
+        self.assertTrue(out['recent']['ok'])
+        self.assertRaises(ValueError,r.collect_alerts,{},feeds)
+
+    def test_supplemental_snapshots(self):
+        data=json.loads(r.ALERTS.read_bytes())
+        for key in ('tw','recent'):
+            r.check_date(data[key]['asOf'])
+            self.assertGreaterEqual(len(data[key]['items']),50)
+        self.assertLess(r.ALERTS.stat().st_size,12_000_000)
 
 
 if __name__ == '__main__':

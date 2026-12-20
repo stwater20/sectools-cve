@@ -2,7 +2,13 @@
 
 [![已遭利用漏洞情報｜CVE Radar · SecTools.tw](./share.png)](https://cve.sectools.tw/)
 
-[線上使用](https://cve.sectools.tw/) · 繁體中文的 **CISA 已遭利用漏洞目錄**，適合由維護清單快速排定修補順序。清單只涵蓋 KEV，未收錄的漏洞仍可能有風險。
+[線上使用](https://cve.sectools.tw/) · 繁體中文的 **CISA 已遭利用漏洞目錄**，適合由維護清單快速排定修補順序。修補清單涵蓋 KEV。另可交叉查詢台灣資安院與 NVD 近期公告，未收錄的漏洞仍可能有風險。
+
+## 查詢其他漏洞公告
+
+「台灣警訊」以[國家資通安全研究院 RSS](https://www.nics.nat.gov.tw/rss_service/) 公告標題中明列的 CVE 編號去重，每個編號取最新警訊，未列出編號的公告不納入比對。「近期 CVE」取 [NVD Recent 2.0](https://nvd.nist.gov/vuln/data-feeds) 約八天的資料，剔除撤回紀錄。WordPress 快捷鍵按該來源的英文說明篩選，涵蓋可能相關的外掛和佈景主題，實際影響請查原廠。點選編號能核對各來源，並分享單筆連結。公告隨來源視窗變動，無法作為歷史全集。
+
+批次比對會拆成已列入 KEV、僅其他公告收錄、目前未收錄三組。追蹤和修補進度只適用於 KEV。完整 CVE 授權與出處見 [NOTICE](data/NOTICE.txt)。CVE © 1999–2026 The MITRE Corporation.
 
 ## 先試一份清單
 
@@ -36,7 +42,7 @@
 
 ## 開發與維護
 
-全站以原生 HTML、CSS、JavaScript 建置，資料工具只需要 Python 3.9 以上標準函式庫。測試建議 Node.js 22 以上。
+全站以原生 HTML、CSS、JavaScript 建置，資料工具使用 Python 3.9 以上標準函式庫。如系統 Python 不支援來源要求的 TLS 版本，改用系統 curl 驗證 HTTPS。測試建議 Node.js 22 以上。
 
 ```sh
 python3 -m http.server --bind 127.0.0.1 8080
@@ -51,4 +57,4 @@ node --check app.js
 node --test tests/*.test.js
 ```
 
-`.github/workflows/refresh.yml` 每天 UTC 16:43 排程，亦可手動觸發。資料更新會驗證日期、欄位、編號唯一性、分數範圍、覆蓋率及異常縮減，通過才以原子替換寫入 `data/kev.json`。若 NVD 回傳多頁，程式會間隔七秒取下一頁。只有異動時才提交並觸發 `pages.yml`。工作流需 GitHub Actions 可寫入 main 並觸發 Pages，請留意失敗通知及公開 repo 長期無活動的排程停用狀態。無需 AWS 憑證或資料庫。
+`.github/workflows/refresh.yml` 每天 UTC 16:43 排程，亦可手動觸發。資料更新會驗證日期、欄位、編號唯一性、分數範圍、覆蓋率及異常縮減，通過才以原子替換寫入 `data/kev.json`。每日同時比對 NVD Recent 的官方檔案大小及 SHA-256、驗證資安院原文網址與公告日期，結果寫入 `data/alerts.json`。補充來源失敗時個別沿用上次成功的快照並標示延遲。若 NVD 回傳多頁，程式會間隔七秒取下一頁。只有異動時才提交並觸發 `pages.yml`。工作流需 GitHub Actions 可寫入 main 並觸發 Pages，請留意失敗通知及公開 repo 長期無活動的排程停用狀態。無需 AWS 憑證或資料庫。

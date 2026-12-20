@@ -104,6 +104,44 @@ const Radar = (() => {
     }
     return {current,previous,change:current-previous};
   }
-  return {viewConfig,comparePeriods,enrich, severity, percent, shift, series, extract, hashId, select, isWatched, csv, csvCell};
+  function alertIndex(data){
+    const byId=new Map();
+    for(const name of ['tw','recent']){
+      const feed=data[name];
+      if(!Array.isArray(feed?.items)||!/^\d{4}-\d\d-\d\d$/.test(feed.asOf))throw Error('Bad feed');
+      for(const i of feed.items){
+        if(typeof i.id!=='string'||hashId('#'+i.id)!==i.id||typeof i.title!=='string'||!/^\d{4}-\d\d-\d\d$/.test(i.date))throw Error('Bad alert');
+        if(name==='tw'&&(typeof i.path!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(i.path)))throw Error('Bad advisory path');
+        if(name==='recent'&&i.cvss!=null&&(!Number.isFinite(i.cvss)||i.cvss<0||i.cvss>10))throw Error('Bad score');
+        const row=byId.get(i.id)||{id:i.id,index:i.id.toLowerCase()};
+        if(row[name])throw Error('Duplicate alert');
+        row[name]=i;
+        if(name==='recent'){
+          row.category=classify(i);
+          row.index+=' '+[row.category,...i.cwe,i.wp?'wordpress':''].join(' ').toLowerCase();
+        }
+        row.index+=' '+i.title.toLowerCase();
+        byId.set(i.id,row);
+      }
+    }
+    return byId;
+  }
+  function findAlerts(index,kind,query){
+    const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const match=kind==='wp'?r=>r.recent?.wp:kind==='tw'?r=>r.tw:kind==='recent'?r=>r.recent:()=>true;
+    const day=r=>kind==='tw'?r.tw.date:r.recent?.date||r.tw.date;
+    return Array.from(index.values()).filter(r=>match(r)&&terms.every(t=>r.index.includes(t)))
+      .sort((a,b)=>day(b).localeCompare(day(a))||b.id.localeCompare(a.id));
+  }
+  function compareAlerts(ids,kev,index){
+    const result={confirmed:[],supplemental:[],absent:[]};
+    for(const id of new Set(ids)){
+      if(kev.has(id))result.confirmed.push(id);
+      else if(index.has(id))result.supplemental.push(id);
+      else result.absent.push(id);
+    }
+    return result;
+  }
+  return {alertIndex,findAlerts,compareAlerts,viewConfig,comparePeriods,enrich, severity, percent, shift, series, extract, hashId, select, isWatched, csv, csvCell};
 })();
 if(typeof module!=='undefined') module.exports=Radar;

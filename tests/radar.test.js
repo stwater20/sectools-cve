@@ -77,3 +77,23 @@ test('two consecutive windows do not overlap',()=>{
   const data=[1,2,3,4,4,5].map(n=>({added:'2026-01-0'+n}));
   assert.deepEqual(R.comparePeriods(data,'2026-01-04',2),{current:3,previous:2,change:1});
 });
+
+test('published alert sources keep their counts after cross-reference',()=>{
+  const data=require('../data/alerts.json');
+  const ix=R.alertIndex(data);
+  for(const key of ['tw','recent'])assert.equal(R.findAlerts(ix,key,'').length,data[key].items.length);
+  assert.equal(R.findAlerts(ix,'wp','').length,data.recent.items.filter(i=>i.wp).length);
+  assert.equal(R.findAlerts(ix,'all','').length,ix.size);
+});
+test('one CVE can match two bulletins without double counting KEV',()=>{
+  const date='2025-01-02',id='CVE-2025-1234';
+  const tw={asOf:date,items:[{date,id,title:'更新',path:'nics_002'}]};
+  const recent={asOf:date,items:[{date,id,title:'WordPress',wp:true,cwe:['CWE-79'],cvss:0}]};
+  const ix=R.alertIndex({tw,recent});
+  assert.equal(ix.size,1);
+  assert.equal(R.findAlerts(ix,'all','wordpress 跨站腳本 更新')[0].id,id);
+  assert.deepEqual(R.compareAlerts([id,id,'other'],new Set([id]),ix),{confirmed:[id],supplemental:[],absent:['other']});
+  assert.deepEqual(R.compareAlerts([id],new Set(),ix).supplemental,[id]);
+  tw.items[0].path='../spoof';
+  assert.throws(()=>R.alertIndex({tw,recent}));
+});
