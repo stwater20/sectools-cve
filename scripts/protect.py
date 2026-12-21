@@ -38,3 +38,18 @@ if (root/'engine.mjs').exists():
 assert allowed and "script-src 'self'" in text
 text=text.replace("script-src 'self'","script-src "+' '.join(allowed))
 page.write_text(text)
+
+# Public freshness summary for status.sectools.tw. No CVE descriptions are copied.
+import json
+data=root/'data'
+main=json.loads((data/'kev.json').read_bytes())
+alerts=json.loads((data/'alerts.json').read_bytes())
+asof=main['asOf']
+rows=[['kev','CISA KEV',True,asof,len(main['items']),main['kevDate']],
+      ['epss','FIRST EPSS',True,asof,sum(i['epss'] is not None for i in main['items']),main['epssDate']],
+      ['scores','NVD CVSS',True,asof,sum(i['cvss'] is not None for i in main['items']),asof]]
+for key,name in [('tw','資安院漏洞警訊'),('recent','NVD 近期漏洞')]:
+    feed=alerts[key]
+    rows.append([key,name,feed['ok'],feed['asOf'],len(feed['items']),feed['items'][0]['date']])
+total=len({item['id'] for group in (main,alerts['tw'],alerts['recent']) for item in group['items']})
+(data/'health.json').write_text(json.dumps(dict(version=1,updated=asof,count=total,sources=rows),ensure_ascii=False))
