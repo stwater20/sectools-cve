@@ -156,6 +156,8 @@ td{border-top:1px solid #e6ebf0;height:70px;overflow-wrap:anywhere}
 #pages button{min-height:33px;padding:4px 8px;font-size:12px}
 footer{padding:26px 0 34px;line-height:1.9;font-size:12px}
 footer a{font-weight:600}
+footer .site-links{display:flex;align-items:center;gap:0 18px;flex-wrap:wrap;font-size:13px}
+footer .site-links a{display:inline-flex;align-items:center;gap:5px;min-height:40px;white-space:nowrap}
 body:has(dialog[open]){overflow:hidden}
 dialog{border:0;padding:0;border-radius:18px;color:var(--ink);width:min(570px,94vw);max-width:94vw;max-height:88dvh;box-shadow:0 20px 70px #0c24384d}
 dialog::backdrop{background:#0b213971;backdrop-filter:blur(2px)}
